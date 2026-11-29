@@ -43,3 +43,7 @@ Configuração privada do executor, tratamento fail-closed de AccessError 503, b
 ## Lote HTTP — 29/11/2026
 
 CI 45756384925 aprovada no HEAD f35d1be; CI estratégica 45756338141 aprovada em a8223a8. Cadastro e aceite agora possuem adaptadores HTTP, schemas estritos, rate limit persistente e mapeamento de erros sem detalhes internos. Ambos fechados por padrão, exigem flag booleana privada e URL dedicada. Cadastro não envia e-mail automaticamente: a jornada deve usar o endpoint existente de verificação. Ainda faltam testes HTTP com configuração real, UI, E2E, revisão de segurança e homologação; manter draft e flag desabilitada em produção.
+
+## Validação do controlador HTTP — 29/11/2026
+
+CI 46301672070 aprovada no HEAD a75d043. Ampliação da integração PostgreSQL existente para exercitar o controlador HTTP com Request, cookie real, rejeição de origem e campos extras, ausência de sessão, limite persistente e separação de buckets, aceite e replay. A validação deste novo lote depende da CI; não equivale a teste do servidor Nitro com flag habilitada. Próximo: jornada E2E do servidor e interface. Sem deploy ou migration remota.

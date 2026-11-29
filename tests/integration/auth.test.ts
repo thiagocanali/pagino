@@ -9,6 +9,7 @@ import { startLocalMailCollector } from '../helpers/local-mail'
 import { localMailTransport } from '../../server/auth/mail'
 import { createAuthentication, handleAuthentication, authenticatedUser, listInstitutions, readInstitution, type Authentication } from '../../server/auth/service'
 import { user, account, session, emailChallenges, verification, rateLimit } from '../../server/db/auth-schema'
+import { handleInvitationRequest } from '../../server/provisioning/http'
 import { registerInvitedOwner } from '../../server/provisioning/register'
 import { acceptInitialOwnerInvitation } from '../../server/provisioning/accept'
 import { institutions, memberships, sites, pages } from '../../server/db/schema'
@@ -102,6 +103,20 @@ describe('real authentication and authorization', () => {
     expect(registered).toMatchObject({ emailVerified: false, name: registration.name })
     expect(await db.select().from(account).where(eq(account.userId, registered!.id))).toHaveLength(1)
     expect(await db.select().from(memberships).where(eq(memberships.userId, registered!.id))).toHaveLength(0)
+    const http = (action: 'register' | 'accept', body: unknown, ip: string, cookie?: string, requestOrigin = origin) =>
+      handleInvitationRequest(runtime, new Request(origin + '/api/invitations/' + action, {
+        method: 'POST', headers: { origin: requestOrigin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body),
+      }), ip, executor.href, action)
+    await expect(http('register', registration, '192.0.2.170')).resolves.toEqual({ registered: true })
+    await expect(http('register', { ...registration, role: 'owner' }, '192.0.2.171')).rejects.toMatchObject({ status: 400 })
+    await expect(http('register', registration, '192.0.2.172', undefined, 'https://foreign.example')).rejects.toMatchObject({ status: 403 })
+    await expect(http('accept', { token: invitedToken }, '192.0.2.173')).rejects.toMatchObject({ status: 401 })
+    await expect(http('accept', { token: invitedToken, userId: member }, '192.0.2.174')).rejects.toMatchObject({ status: 400 })
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await expect(http('accept', {}, '192.0.2.175')).rejects.toMatchObject({ status: 400 })
+    }
+    await expect(http('accept', {}, '192.0.2.175')).rejects.toMatchObject({ status: 429 })
+    await expect(http('register', registration, '192.0.2.175')).resolves.toEqual({ registered: true })
     const credentials = { email: invitedEmail, password: registration.password }
     expect((await handleAuthentication(runtime, request('sign-in/email', credentials), '192.0.2.61')).status).toBe(401)
     expect((await handleAuthentication(runtime, request('send-verification-email', { email: invitedEmail }), '192.0.2.62')).status).toBe(200)
@@ -112,8 +127,12 @@ describe('real authentication and authorization', () => {
     const signIn = await handleAuthentication(runtime, request('sign-in/email', credentials), '192.0.2.64')
     expect(signIn.status).toBe(200)
     const invitedCookie = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
-    await expect(acceptInitialOwnerInvitation(runtime, new Headers({ cookie: invitedCookie }), invitedToken, executor.href))
+    await expect(http('accept', { token: invitedToken }, '192.0.2.176', invitedCookie))
       .resolves.toEqual({ institutionId: invitedTenant })
+    await expect(http('accept', { token: invitedToken }, '192.0.2.176', invitedCookie))
+      .rejects.toMatchObject({ status: 400 })
+    const [httpMembership] = await admin`select user_id, role from pagino.memberships where institution_id = ${invitedTenant}`
+    expect(httpMembership).toMatchObject({ user_id: registered!.id, role: 'owner' })
 
     try {
       await expect(acceptInitialOwnerInvitation(runtime, new Headers(), token, executor.href))
