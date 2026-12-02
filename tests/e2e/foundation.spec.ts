@@ -95,3 +95,48 @@ test('private invitation never offers registration without a valid fragment', as
   await expect(page).toHaveURL(/\/auth\/convite$/)
   await expect(page.getByRole('button', { name: 'Cadastrar acesso' })).toHaveCount(0)
 })
+
+
+test('invitation UI progresses through explicit login and acceptance with mocked HTTP', async ({ page }) => {
+  // UI contract test only: it does NOT exercise Better Auth, RLS or remote onboarding.
+  const token = 'b'.repeat(64)
+  let registered = false, authenticated = false, accepted = false
+  await page.route('**/api/invitations/register', async route => {
+    const body = route.request().postDataJSON() as { token: string; email: string }
+    expect(body.token).toBe(token)
+    expect(body.email).toBe('owner@example.test')
+    registered = true
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"registered":true}' })
+  })
+  await page.route('**/api/auth/sign-in/email', async route => {
+    const body = route.request().postDataJSON() as { email: string; password: string }
+    expect(body.email).toBe('owner@example.test')
+    expect(body.password).toBe('secure-synthetic-login')
+    authenticated = true
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' })
+  })
+  await page.route('**/api/invitations/accept', async route => {
+    expect(authenticated).toBe(true)
+    const body = route.request().postDataJSON() as { token: string }
+    expect(body.token).toBe(token)
+    accepted = true
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"institutionId":"00000000-0000-4000-8000-000000000001"}' })
+  })
+  await page.goto('/auth/convite#' + token)
+  await expect(page).toHaveURL(/\/auth\/convite$/)
+  await page.getByLabel('E-mail convidado').fill('owner@example.test')
+  await page.getByLabel('Nome').fill('Proprietário Sintético')
+  await page.getByLabel('Senha').fill('secure-synthetic-register')
+  await page.getByRole('button', { name: 'Cadastrar acesso' }).click()
+  await expect(page.getByRole('heading', { name: 'Confirme seu e-mail' })).toBeVisible()
+  expect(registered).toBe(true)
+  await page.getByRole('button', { name: 'Já confirmei meu e-mail' }).click()
+  await page.getByLabel('Senha').fill('secure-synthetic-login')
+  await page.getByRole('button', { name: 'Entrar e continuar' }).click()
+  await expect(page.getByRole('heading', { name: 'Confirmar vínculo' })).toBeVisible()
+  expect(authenticated).toBe(true)
+  await page.getByRole('button', { name: 'Aceitar convite' }).click()
+  await expect(page.getByRole('heading', { name: 'Convite aceito.' })).toBeVisible()
+  expect(accepted).toBe(true)
+  await expect(page).toHaveURL(/\/auth\/convite$/)
+})
