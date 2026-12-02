@@ -78,7 +78,7 @@ export async function provisionInstitution(
       await options.mail.send({
         to: data.ownerEmail,
         subject: 'Convite para administrar sua instituição — Pagino',
-        text: `Você foi convidado para administrar uma instituição no Pagino. A aceitação será habilitada após a implementação segura do fluxo de convite. Guarde esta mensagem; o convite não está ativado ainda.\nCódigo de convite: ${token}\n`,
+        text: `Você recebeu um convite para administrar uma instituição no Pagino. Se o ambiente de homologação estiver habilitado, use este link privado para cadastrar, verificar seu e-mail, entrar e aceitar o convite:\n${options.appOrigin}/auth/convite#${token}\n\nO link é pessoal, expira em 24 horas e não concede acesso sem verificação e aceite. Se o serviço ainda estiver desabilitado, solicite ao operador a ativação autorizada.\n`,
       })
     }
     catch {
