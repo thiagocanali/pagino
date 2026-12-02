@@ -98,7 +98,8 @@ describe('real authentication and authorization', () => {
       registerInvitedOwner(runtime, registration, executor.href),
       registerInvitedOwner(runtime, registration, executor.href),
     ])
-    await registerInvitedOwner(runtime, { ...registration, password: 'replacement-password' }, executor.href)
+    await expect(registerInvitedOwner(runtime, { ...registration, password: 'replacement-password' }, executor.href))
+      .rejects.toMatchObject({ status: 409 })
     const [registered] = await db.select().from(user).where(eq(user.email, invitedEmail))
     expect(registered).toMatchObject({ emailVerified: false, name: registration.name })
     expect(await db.select().from(account).where(eq(account.userId, registered!.id))).toHaveLength(1)

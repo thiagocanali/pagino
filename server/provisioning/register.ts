@@ -33,7 +33,10 @@ export async function registerInvitedOwner(runtime: Authentication, input: unkno
     const id = randomUUID()
     const [created] = await tx.insert(user).values({ id, email, name, emailVerified: false })
       .onConflictDoNothing({ target: user.email }).returning({ id: user.id })
-    if (!created) return
+    // Never silently accept an existing identity whose password belongs to another
+    // registration. The invitation remains available for that verified user to accept
+    // with its own authenticated session; registration must not impersonate it.
+    if (!created) throw new AccessError(409)
     await tx.insert(account).values({
       id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: hashed, updatedAt: new Date(),
     })
