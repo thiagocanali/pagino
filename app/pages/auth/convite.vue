@@ -7,6 +7,7 @@ const token = ref('')
 const ready = ref(false)
 const step = ref<'register' | 'verify' | 'login' | 'accept' | 'finished'>('register')
 const form = reactive({ email: '', name: '', password: '' })
+const login = reactive({ email: '', password: '' })
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -29,13 +30,26 @@ async function register() {
   try {
     await $fetch('/api/invitations/register', { method: 'POST', body: { token: token.value, ...parsed.data } })
     form.password = ''
+    login.email = parsed.data.email
     step.value = 'verify'
     notice.value = 'Solicite a confirmação do e-mail. Depois de verificar, entre na sua conta e volte a este convite para aceitar.'
   } catch (e: unknown) {
     const status = (e as { statusCode?: number }).statusCode
     form.password = ''
-    if (status === 409) { step.value = 'login'; notice.value = 'Se você já tem uma conta, entre para aceitar o convite.' }
+    if (status === 409) { login.email = parsed.data.email; step.value = 'login'; notice.value = 'Se você já tem uma conta, entre para aceitar o convite.' }
     else error.value = status === 503 ? 'Convites ainda não estão habilitados neste ambiente.' : status === 429 ? 'Muitas tentativas. Aguarde antes de tentar novamente.' : 'Convite inválido, expirado ou indisponível.'
+  } finally { busy.value = false }
+}
+async function signIn() {
+  busy.value = true; error.value = ''
+  try {
+    await $fetch('/api/auth/sign-in/email', { method: 'POST', body: { email: login.email, password: login.password } })
+    login.password = ''
+    step.value = 'accept'; notice.value = ''
+  } catch (e: unknown) {
+    login.password = ''
+    const status = (e as { statusCode?: number }).statusCode
+    error.value = status === 503 ? 'A autenticação não está disponível neste ambiente.' : status === 429 ? 'Muitas tentativas. Aguarde antes de entrar.' : 'Não foi possível entrar. Confirme o e-mail e confira suas credenciais.'
   } finally { busy.value = false }
 }
 async function accept() {
@@ -49,7 +63,6 @@ async function accept() {
     error.value = status === 401 ? 'Entre na sua conta para continuar.' : status === 403 ? 'Confirme seu e-mail antes de aceitar.' : status === 503 ? 'Aceite indisponível neste ambiente.' : 'Convite inválido, expirado ou já utilizado.'
   } finally { busy.value = false }
 }
-function moveToAccept() { step.value = 'accept'; notice.value = '' }
 </script>
 <template>
   <section class="login-section container">
@@ -71,14 +84,18 @@ function moveToAccept() { step.value = 'accept'; notice.value = '' }
         <div v-else-if="step === 'verify'">
           <h2>Confirme seu e-mail</h2>
           <p>Você precisa confirmar o e-mail pelo link de verificação. Não há concessão de acesso automático.</p>
-          <NuxtLink to="/auth/verificar-email" class="button button-primary">Solicitar verificação</NuxtLink>
+          <NuxtLink to="/auth/verificar-email" target="_blank" rel="noopener noreferrer" class="button button-primary">Solicitar verificação em nova aba</NuxtLink>
+          <p class="field-hint">Mantenha esta aba de convite aberta. Abra também o link de confirmação recebido por e-mail em outra aba, sem copiar o convite.</p>
           <button class="text-button" type="button" @click="step = 'login'">Já confirmei meu e-mail</button>
         </div>
         <div v-else-if="step === 'login'">
           <h2>Entre na sua conta</h2>
-          <p>Faça login na aba vinculada a este navegador e depois retorne a esta tela. Não compartilhe o link de convite.</p>
-          <NuxtLink to="/auth/login" class="button button-primary">Entrar</NuxtLink>
-          <button class="text-button" type="button" @click="moveToAccept">Já entrei; aceitar convite</button>
+          <p>Use a conta correspondente ao e-mail convidado. O login e o aceite acontecem nesta aba para preservar o convite apenas na memória.</p>
+          <form :aria-busy="busy" @submit.prevent="signIn">
+            <AppField id="invited-login-email" v-model="login.email" label="E-mail da conta" type="email" autocomplete="username" :maxlength="254" />
+            <AppField id="invited-login-password" v-model="login.password" label="Senha" type="password" autocomplete="current-password" :maxlength="128" />
+            <button class="button button-primary" type="submit" :disabled="busy">{{ busy ? 'Entrando…' : 'Entrar e continuar' }}</button>
+          </form>
         </div>
         <div v-else-if="step === 'accept'">
           <h2>Confirmar vínculo</h2>
