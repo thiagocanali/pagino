@@ -29,6 +29,16 @@ describe('invitation HTTP input boundary', () => {
   it('rejects oversized actual body without content-length', async () => {
     await expect(readInvitationInput(request(JSON.stringify('é'.repeat(4096))), origin)).rejects.toMatchObject({ status: 413 })
   })
+  it('rejects malformed, signed and ambiguous content lengths before reading', async () => {
+    for (const value of ['not-a-number', '-1', '1.5', '1e4', 'Infinity', '8192, 0', '+8193', '0001']) {
+      await expect(readInvitationInput(request('{}', { 'content-length': value }), origin))
+        .rejects.toMatchObject({ status: 413 })
+    }
+  })
+  it('accepts a valid declared content length', async () => {
+    await expect(readInvitationInput(request('{}', { 'content-length': '2' }), origin))
+      .resolves.toEqual({})
+  })
   it('rejects malformed JSON', async () => {
     await expect(readInvitationInput(request('{'), origin)).rejects.toMatchObject({ status: 400 })
   })
