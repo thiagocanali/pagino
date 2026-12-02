@@ -1,6 +1,6 @@
 import { startLocalMailCollector } from '../helpers/local-mail'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
 import { test, expect, type Page } from '@playwright/test'
 import postgres from 'postgres'
@@ -26,12 +26,15 @@ let startupLog = ''
 test.beforeAll(async () => {
   await migrate(db, { migrationsFolder: 'migrations' })
   const rolePassword = randomBytes(24).toString('hex')
-  await admin.unsafe(`alter role app_runtime login password '${rolePassword}'`).catch(() => { throw new Error('Role setup failed') })
-  await admin.unsafe(`alter role auth_runtime login password '${rolePassword}'`).catch(() => { throw new Error('Role setup failed') })
+  await admin.unsafe(`alter role app_runtime_login login password '${rolePassword}'`).catch(() => { throw new Error('Role setup failed') })
+  await admin.unsafe(`alter role auth_runtime_login login password '${rolePassword}'`).catch(() => { throw new Error('Role setup failed') })
+  await admin.unsafe(`alter role invitation_acceptor_login password '${rolePassword}'`).catch(() => { throw new Error('Role setup failed') })
   const url = new URL(connection!)
-  url.username = 'auth_runtime'; url.password = rolePassword
+  url.username = 'invitation_acceptor_login'; url.password = rolePassword
+  const invitationDatabaseUrl = url.href
+  url.username = 'auth_runtime_login'
   const authDatabaseUrl = url.href
-  url.username = 'app_runtime'
+  url.username = 'app_runtime_login'
   await db.insert(user).values([{ id, name: 'Pessoa de teste', email, emailVerified: true }, { id: verificationUser, name: 'E-mail pendente', email: verificationEmail, emailVerified: false }])
   const hashed = await hashPassword(password)
   await db.insert(account).values([id, verificationUser].map(userId => ({ id: randomUUID(), accountId: userId, providerId: 'credential', userId, password: hashed, updatedAt: new Date() })))
@@ -47,7 +50,7 @@ test.beforeAll(async () => {
   await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
   origin = `http://127.0.0.1:${port}`
   collector = await startLocalMailCollector()
-  child = spawn('node', ['.output/server/index.mjs'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), NUXT_AUTH_MAIL_URL: collector.url, NUXT_AUTH_MAIL_SECRET: collector.secret, NUXT_AUTH_BASE_URL: origin, NUXT_AUTH_SECRET: randomBytes(32).toString('hex'), NUXT_AUTH_DATABASE_URL: authDatabaseUrl, NUXT_DOMAIN_DATABASE_URL: url.href } })
+  child = spawn('node', ['.output/server/index.mjs'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), NUXT_AUTH_MAIL_URL: collector.url, NUXT_AUTH_MAIL_SECRET: collector.secret, NUXT_AUTH_BASE_URL: origin, NUXT_AUTH_SECRET: randomBytes(32).toString('hex'), NUXT_AUTH_DATABASE_URL: authDatabaseUrl, NUXT_DOMAIN_DATABASE_URL: url.href, NUXT_INVITATION_DATABASE_URL: invitationDatabaseUrl, NUXT_INVITATION_ONBOARDING_ENABLED: 'true' } })
   child.stderr?.on('data', data => { startupLog = (startupLog + String(data)).slice(-4000) })
   let ready = false
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -147,6 +150,62 @@ function mailLink(recipient: string) {
   if (!link) throw new Error('Local delivery was not captured')
   return link
 }
+
+test('invited registration verifies email and confines acceptance to the intended session', async ({ page, browser }) => {
+  const targetTenant = randomUUID()
+  const expiredTenant = randomUUID()
+  const email = `invite-${targetTenant}@example.test`
+  const token = randomBytes(32).toString('hex')
+  const expiredToken = randomBytes(32).toString('hex')
+  for (const [tenant, secret, expiry] of [[targetTenant, token, 1], [expiredTenant, expiredToken, -1]] as const) {
+    const digest = createHash('sha256').update(secret).digest('hex')
+    await db.insert(institutions).values({ id: tenant, name: 'Instituição convidada', slug: `invite-${tenant}` })
+    await admin`
+      insert into pagino.initial_owner_invitations (institution_id, recipient_email, token_hash, encrypted_token, created_at, expires_at, delivery_status)
+      values (${tenant}, ${email}, ${digest}, 'fixture', now() - interval '2 hours', now() + ${expiry}::int * interval '1 hour', 'sent')
+    `
+  }
+
+  const context = await browser.newContext()
+  try {
+    const headers = { origin }
+    const password = randomBytes(24).toString('hex')
+    const credentials = { email, password }
+    const register = (value: string) => context.request.post(origin + '/api/invitations/register', {
+      headers, data: { ...credentials, name: 'Proprietária convidada', token: value },
+    })
+    const accept = (request: typeof page.request) => request.post(origin + '/api/invitations/accept', { headers, data: { token } })
+
+    expect((await register(expiredToken)).status()).toBe(400)
+    const registrations = await Promise.all([register(token), register(token)])
+    expect(registrations.map(response => response.status()).sort()).toEqual([200, 409])
+    expect((await accept(context.request)).status()).toBe(401)
+
+    const signInRoute = origin + '/api/auth/sign-in/email'
+    expect((await context.request.post(signInRoute, { headers, data: credentials })).status()).toBe(401)
+    expect((await context.request.post(origin + '/api/auth/send-verification-email', { headers, data: { email } })).status()).toBe(200)
+    const verificationToken = new URL(mailLink(email)).hash.slice(1)
+    expect((await context.request.post(origin + '/api/auth/verify-email', { headers, data: { token: verificationToken } })).status()).toBe(200)
+
+    await login(page)
+    expect((await accept(page.request)).status()).toBe(400)
+    expect((await context.request.post(signInRoute, { headers, data: credentials })).status()).toBe(200)
+    const accepted = await accept(context.request)
+    expect(accepted.status()).toBe(200)
+    expect(await accepted.json()).toEqual({ institutionId: targetTenant })
+    expect((await accept(context.request)).status()).toBe(400)
+    expect((await context.request.get(origin + `/api/institutions/${tenantA}/pages`)).status()).toBe(404)
+    expect((await page.request.get(origin + `/api/institutions/${targetTenant}/pages`)).status()).toBe(404)
+
+    const [invited] = await db.select({ id: user.id }).from(user).where(eq(user.email, email))
+    expect(await db.select({ userId: memberships.userId, role: memberships.role }).from(memberships).where(eq(memberships.institutionId, targetTenant)))
+      .toEqual([{ userId: invited?.id, role: 'owner' }])
+    expect(await db.select().from(memberships).where(eq(memberships.institutionId, expiredTenant))).toHaveLength(0)
+  }
+  finally {
+    await context.close()
+  }
+})
 
 test('recovery uses local mail, changes the password and revokes sessions', async ({ page }) => {
   await login(page)
