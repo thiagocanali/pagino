@@ -73,3 +73,25 @@ test('authentication stays closed when private configuration is absent', async (
   await expect(page.getByRole('alert')).toContainText('ainda não está conectado')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+
+test('private invitation clears URL fragment and refuses signup when onboarding is disabled', async ({ page }) => {
+  const token = 'a'.repeat(64)
+  await page.goto('/auth/convite#' + token)
+  await expect(page.getByRole('heading', { name: 'Criar acesso por convite' })).toBeVisible()
+  await expect(page).toHaveURL(/\/auth\/convite$/)
+  expect(await page.evaluate(() => location.hash)).toBe('')
+  await page.getByLabel('E-mail convidado').fill('invited@example.test')
+  await page.getByLabel('Nome').fill('Conta Sintética')
+  await page.getByLabel('Senha').fill('safe-synthetic-password')
+  await page.getByRole('button', { name: 'Cadastrar acesso' }).click()
+  await expect(page.getByRole('alert')).toContainText('Convites ainda não estão habilitados')
+  expect(await page.evaluate(() => document.body.innerText.includes('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'))).toBe(false)
+})
+
+test('private invitation never offers registration without a valid fragment', async ({ page }) => {
+  await page.goto('/auth/convite#not-a-token')
+  await expect(page.getByRole('alert')).toContainText('Convite ausente ou inválido')
+  await expect(page).toHaveURL(/\/auth\/convite$/)
+  await expect(page.getByRole('button', { name: 'Cadastrar acesso' })).toHaveCount(0)
+})
