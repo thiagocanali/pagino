@@ -7,7 +7,11 @@ export async function readInvitationInput(request: Request, origin: string): Pro
   if (request.method !== 'POST') throw new InvitationInputError(405)
   if (request.headers.get('origin') !== origin) throw new InvitationInputError(403)
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new InvitationInputError(415)
-  if (Number(request.headers.get('content-length')) > 8192) throw new InvitationInputError(413)
+  const declaredLength = request.headers.get('content-length')
+  // Reject invalid framing before beginning a privileged request body read.
+  if (declaredLength !== null && (!/^(0|[1-9][0-9]*)$/.test(declaredLength) || Number(declaredLength) > 8192)) {
+    throw new InvitationInputError(413)
+  }
   if (!request.body) throw new InvitationInputError(400)
   const reader = request.body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
