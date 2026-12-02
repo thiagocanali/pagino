@@ -108,3 +108,7 @@ Solicitações públicas têm resposta genérica e piso de 500 ms para reduzir d
 **Critérios para habilitar.** Projetar uma capacidade de aceite restrita, com vínculo verificável à identidade Better Auth e ao token, escopo mínimo de grants, consumo único, bloqueio concorrente e auditoria na mesma transação. Validar com conexões reais `app_runtime` e `auth_runtime` que não é possível escolher outro usuário, reutilizar token, criar owner sem e-mail verificado ou contornar isolamento. Implementar cadastro exclusivamente por convite e envio funcional antes de disponibilizar o fluxo ao operador.
 
 **Consequência.** A função de aceitação existe para testes privilegiados em PostgreSQL descartável, mas não é uma API liberada. A TASK 04-C e a PR #12 continuam Draft até que os critérios sejam cumpridos; CI verde isoladamente não constitui aceite funcional.
+
+## Decisão estratégica — 26/11/2026
+
+Aprovada pelo proprietário: Owner Studio, Site Factory, Template Factory, papéis globais separados dos locais, multi-site e editor compartilhado. Preservar Better Auth, Neon, RLS e domínio existente; evolução incremental sem reescrita. [Contrato arquitetural](OWNER_STUDIO_ARCHITECTURE.md). A decisão não habilita privilégios, migrations remotas ou deploys.

@@ -114,3 +114,23 @@ Próxima execução: acompanhar CI do HEAD e, depois, ensaiar migrations no Neon
 - Testes de integração adicionais: reutilização maliciosa de chave idempotente com slug/nome/e-mail diferentes deve ser rejeitada sem novo envio; retry de convite expirado deve falhar sem reenvio nem alteração de estado.
 - Criado `docs/INVITATION_ACCEPTANCE_SECURITY.md` com contrato para sessão Better Auth verificada no próprio PostgreSQL, executor dedicado e matriz de testes obrigatórios. **Documento não representa implementação do aceite**.
 - Próximos passos: confirmar CI dos testes novos; implementar e testar a função com sessão DB-verificável; criar login executor mínimo em migration; integrar cadastro por convite sem signup global; E2E real; somente depois avaliar habilitação do endpoint.
+
+## Evolução estratégica aprovada em 26/11/2026
+
+O plano abaixo amplia, não cancela, os requisitos anteriores. TASK 04-C continua na PR #12; nenhuma fase posterior é declarada entregue. Contrato: [Owner Studio Architecture](OWNER_STUDIO_ARCHITECTURE.md).
+
+| Lote | Entrega | Aceite mínimo |
+| --- | --- | --- |
+| E01 | Concluir 04-C | Cadastro/aceite por convite, CLI, E2E, grants e revisão |
+| E02 | Platform Ownership | Bootstrap restrito, papéis globais, auditoria, testes de escalada |
+| E03 | Multi-site e 04-D | Migration preservando dados, seleção de site, equipe e isolamento |
+| E04 | Owner Studio e painel 05 | Layouts distintos, configurações persistidas e autorização |
+| E05 | Commercial Workspace | Clientes, projetos privados, briefing, transições e auditoria |
+| E06 | Template/Component Engine | Schemas versionados, renderer seguro, primeiro template institucional |
+| E07 | Editor compartilhado | Páginas, seções, SEO, estilos, revisões, preview e conflitos |
+| E08 | Site Factory | Geração idempotente por segmento, edição e catálogo inicial |
+| E09 | Demo e publicação | Snapshots separados, links revogáveis, mídia, entrega e rollback |
+| E10 | Expansão de catálogo | Meta de 30 templates: 3 institucionais, 4 moda, 3 advocacia, 3 fotografia, 3 automotivo, 3 saúde, 4 negócios locais, 3 portfólio, 4 landing pages |
+| E11 | Homologação | Gates 08-A/B/C, backup, segurança, acessibilidade, piloto autorizado |
+
+Lotes de 5–10 tarefas relacionadas, uma PR por frente, CI obrigatória, squash preferido e sem deploy intermediário. E-commerce transacional e IA paga ficam fora do MVP inicial. As entregas anteriores de eventos, mídia e auditoria continuam obrigatórias conforme escopo original.
