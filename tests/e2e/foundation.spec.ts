@@ -89,6 +89,24 @@ test('private invitation clears URL fragment and refuses signup when onboarding 
   expect(await page.evaluate(() => document.body.innerText.includes('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'))).toBe(false)
 })
 
+test('invitation verification and login keep the token only in this tab', async ({ page }) => {
+  const token = 'c'.repeat(64)
+  await page.route('**/api/invitations/register', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: '{"registered":true}',
+  }))
+  await page.goto('/auth/convite#' + token)
+  await page.getByLabel('E-mail convidado').fill('invite@example.test')
+  await page.getByLabel('Nome').fill('Pessoa Convidada')
+  await page.getByLabel('Senha').fill('long-synthetic-password')
+  await page.getByRole('button', { name: 'Cadastrar acesso' }).click()
+  await expect(page.getByRole('heading', { name: 'Confirme seu e-mail' })).toBeVisible()
+  await expect(page.getByText('Depois de verificar, volte a esta aba', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Já confirmei meu e-mail' }).click()
+  await expect(page.getByRole('heading', { name: 'Entre na sua conta' })).toBeVisible()
+  await expect(page).toHaveURL(/\\/auth\\/convite$/)
+  expect(await page.evaluate(() => location.hash)).toBe('')
+})
+
 test('private invitation never offers registration without a valid fragment', async ({ page }) => {
   await page.goto('/auth/convite#not-a-token')
   await expect(page.getByRole('alert')).toContainText('Convite ausente ou inválido')
