@@ -61,6 +61,31 @@ beforeAll(async () => {
 })
 afterAll(async () => { await runtime?.close(); await collector?.close(); await admin.end() })
 
+describe('authentication request body limits', () => {
+  const makeRequest = (body: string, extra: Record<string,string> = {}) => new Request(origin + '/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin, ...extra },
+    body,
+  })
+
+  it('rejects malformed declared sizes before accepting credentials', async () => {
+    for (const value of ['not-a-number', '-1', '1.5', '1e4', 'Infinity', '8192, 0', '+8193', '0001']) {
+      const response = await handleAuthentication(runtime, makeRequest('{}', { 'content-length': value }), '192.0.2.210')
+      expect(response.status).toBe(413)
+    }
+  })
+
+  it('rejects streaming bodies larger than the maximum even without a declared size', async () => {
+    const response = await handleAuthentication(runtime, makeRequest(JSON.stringify({ email, password, filler: 'x'.repeat(8192) })), '192.0.2.211')
+    expect(response.status).toBe(413)
+  })
+
+  it('handles a legal bounded payload without weakening sign-in validation', async () => {
+    const response = await handleAuthentication(runtime, makeRequest('{}', { 'content-length': '2' }), '192.0.2.212')
+    expect(response.status).toBe(422)
+  })
+})
+
 describe('real authentication and authorization', () => {
   it('accepts a first owner using a real Better Auth cookie and restricted PostgreSQL login', async () => {
     const rolePassword = randomBytes(24).toString('hex')
