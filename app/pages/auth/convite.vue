@@ -32,7 +32,7 @@ async function register() {
     form.password = ''
     login.email = parsed.data.email
     step.value = 'verify'
-    notice.value = 'Solicite a confirmação do e-mail. Depois de verificar, entre na sua conta e volte a este convite para aceitar.'
+    notice.value = 'Solicite a confirmação do e-mail em outra aba. Depois de verificar, volte a esta aba para entrar e aceitar o convite.'
   } catch (e: unknown) {
     const status = (e as { statusCode?: number }).statusCode
     form.password = ''
