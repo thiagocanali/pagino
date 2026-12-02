@@ -103,7 +103,7 @@ test('invitation verification and login keep the token only in this tab', async 
   await expect(page.getByText('Depois de verificar, volte a esta aba', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Já confirmei meu e-mail' }).click()
   await expect(page.getByRole('heading', { name: 'Entre na sua conta' })).toBeVisible()
-  await expect(page).toHaveURL(/\\/auth\\/convite$/)
+  await expect(page).toHaveURL(/\/auth\/convite$/)
   expect(await page.evaluate(() => location.hash)).toBe('')
 })
 
