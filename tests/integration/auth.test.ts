@@ -113,7 +113,7 @@ describe('real authentication and authorization', () => {
       handleInvitationRequest(runtime, new Request(origin + '/api/invitations/' + action, {
         method: 'POST', headers: { origin: requestOrigin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body),
       }), ip, executor.href, action)
-    await expect(http('register', registration, '192.0.2.170')).resolves.toEqual({ registered: true })
+    await expect(http('register', registration, '192.0.2.170')).rejects.toMatchObject({ status: 409 })
     await expect(http('register', { ...registration, role: 'owner' }, '192.0.2.171')).rejects.toMatchObject({ status: 400 })
     await expect(http('register', registration, '192.0.2.172', undefined, 'https://foreign.example')).rejects.toMatchObject({ status: 403 })
     await expect(http('accept', { token: invitedToken }, '192.0.2.173')).rejects.toMatchObject({ status: 401 })
@@ -122,7 +122,7 @@ describe('real authentication and authorization', () => {
       await expect(http('accept', {}, '192.0.2.175')).rejects.toMatchObject({ status: 400 })
     }
     await expect(http('accept', {}, '192.0.2.175')).rejects.toMatchObject({ status: 429 })
-    await expect(http('register', registration, '192.0.2.175')).resolves.toEqual({ registered: true })
+    await expect(http('register', registration, '192.0.2.175')).rejects.toMatchObject({ status: 409 })
     const credentials = { email: invitedEmail, password: registration.password }
     expect((await handleAuthentication(runtime, request('sign-in/email', credentials), '192.0.2.61')).status).toBe(401)
     expect((await handleAuthentication(runtime, request('send-verification-email', { email: invitedEmail }), '192.0.2.62')).status).toBe(200)
