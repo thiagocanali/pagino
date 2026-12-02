@@ -154,9 +154,26 @@ export async function handleAuthentication(runtime: Authentication, request: Req
   if (request.method !== 'POST') return json(405, 'Método não permitido.')
   if (request.headers.get('origin') !== runtime.origin) return json(403, 'Origem não permitida.')
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') return json(415, 'Envie um corpo JSON.')
-  if (Number(request.headers.get('content-length')) > 8192) return json(413, 'Dados acima do limite.')
-  const raw = await request.text()
-  if (Buffer.byteLength(raw) > 8192) return json(413, 'Dados acima do limite.')
+  const declaredLength = request.headers.get('content-length')
+  if (declaredLength !== null && (!/^(0|[1-9][0-9]*)$/.test(declaredLength) || Number(declaredLength) > 8192)) return json(413, 'Dados acima do limite.')
+  if (!request.body) return json(400, 'JSON inválido.')
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let received = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      if (received > 8192) {
+        await reader.cancel()
+        return json(413, 'Dados acima do limite.')
+      }
+      chunks.push(value)
+    }
+  } catch { return json(400, 'JSON inválido.') }
+  finally { reader.releaseLock() }
+  const raw = Buffer.concat(chunks, received).toString('utf8')
   let body: unknown
   try { body = JSON.parse(raw) } catch { return json(400, 'JSON inválido.') }
   const headers = new Headers(request.headers)
