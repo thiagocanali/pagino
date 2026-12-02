@@ -94,10 +94,15 @@ describe('real authentication and authorization', () => {
     const registration = { token: invitedToken, email: invitedEmail, name: 'New owner', password: 'new-owner-password' }
     await expect(registerInvitedOwner(runtime, { ...registration, email }, executor.href))
       .rejects.toMatchObject({ status: 400 })
-    await Promise.all([
+    const concurrentRegistration = await Promise.allSettled([
       registerInvitedOwner(runtime, registration, executor.href),
       registerInvitedOwner(runtime, registration, executor.href),
     ])
+    expect(concurrentRegistration.filter(item => item.status === 'fulfilled')).toHaveLength(1)
+    expect(concurrentRegistration.filter(item => item.status === 'rejected')).toHaveLength(1)
+    for (const result of concurrentRegistration) {
+      if (result.status === 'rejected') expect(result.reason).toMatchObject({ status: 409 })
+    }
     await expect(registerInvitedOwner(runtime, { ...registration, password: 'replacement-password' }, executor.href))
       .rejects.toMatchObject({ status: 409 })
     const [registered] = await db.select().from(user).where(eq(user.email, invitedEmail))
