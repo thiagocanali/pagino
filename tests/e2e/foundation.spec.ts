@@ -158,3 +158,20 @@ test('invitation UI progresses through explicit login and acceptance with mocked
   expect(accepted).toBe(true)
   await expect(page).toHaveURL(/\/auth\/convite$/)
 })
+
+test('invitation endpoints stay closed at the HTTP boundary without private configuration', async ({ request }) => {
+  // Use the actual Nitro HTTP handlers; unit-only tests cannot prove the runtime gate.
+  const token = 'd'.repeat(64)
+  const endpoints = [
+    { path: '/api/invitations/register', body: { token, email: 'synthetic@example.test', name: 'Synthetic Owner', password: 'synthetic-password-123', role: 'owner' } },
+    { path: '/api/invitations/accept', body: { token, userId: 'forged-owner' } },
+  ] as const
+  for (const endpoint of endpoints) {
+    const response = await request.post(endpoint.path, { data: endpoint.body })
+    expect(response.status()).toBe(503)
+    const body = await response.text()
+    expect(body).not.toContain(token)
+    expect(body).not.toContain('forged-owner')
+    expect(body).not.toContain('synthetic-password-123')
+  }
+})
