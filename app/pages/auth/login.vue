@@ -43,7 +43,7 @@ async function submit() {
         <p v-if="failure" role="alert" class="feedback feedback-error">{{ failure }}</p>
         <button class="button button-primary" type="submit" :disabled="pending">{{ pending ? 'Entrando…' : 'Entrar' }} <span aria-hidden="true">→</span></button>
       </form>
-      <div v-if="capabilities?.emailRecovery" class="auth-links"><NuxtLink to="/auth/recuperar" class="text-button">Esqueci minha senha</NuxtLink><NuxtLink to="/auth/verificar-email" class="text-button">Confirmar meu e-mail</NuxtLink></div><p v-else class="field-hint">Envio de e-mail não conectado neste ambiente.</p><p class="field-hint">Cadastro público e convites ainda não estão disponíveis.</p>
+      <div v-if="capabilities?.emailRecovery" class="auth-links"><NuxtLink to="/auth/recuperar" class="text-button">Esqueci minha senha</NuxtLink><NuxtLink to="/auth/verificar-email" class="text-button">Confirmar meu e-mail</NuxtLink></div><p v-else class="field-hint">Envio de e-mail não conectado neste ambiente.</p><p class="field-hint">Cadastro público indisponível. Se você recebeu um convite de instituição, use o link privado enviado pelo operador.</p>
     </div>
   </section>
 </template>
